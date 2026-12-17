@@ -17,6 +17,7 @@ project_folder=("C:/Users/guevara/Dropbox/PC/Documents/PUPI/")
 #LOAD  DATA
 ani_data=fread(paste0(project_folder,"data/Anis_SDM3.csv"))
 
+# Group by Ani counts, points id and year
 ani_data <- ani_data %>%
   dplyr::filter(Point != 'Perimetral Pueblo7', Point != 'CL09', Point != 'Champion 1') %>%
   dplyr::group_by(Point, Year) %>%
@@ -65,7 +66,7 @@ ggplot(ani_data, aes(x=Year, y=ANI)) + geom_smooth(method="glm") +
     color = "#2b5c8f"
   )
 
-
+# Model presence/absence probabilities of SMA
 model1=glmmTMB(ANI ~ Year + Elev + Ecosis_nat + Temp_seasonality + Precip_seasonality + (1|Point), family=binomial(link = "logit"), data=ani_data)
 summary(model1)
 performance::r2(model1)
@@ -73,7 +74,7 @@ simulationOutput <- simulateResiduals(fittedModel = model1, plot = T)
 
 summary(model1)
 Anova(model1)
-
+# Plot variables
 p1=plot(ggpredict(model1, terms = c("Year")), show_data=FALSE, ci_style="errorbar",
         dot_size=3, dot_alpha = 0.1, jitter = 0.1) + 
   geom_line(aes(group = 1), linewidth = 0.7) +
