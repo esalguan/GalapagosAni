@@ -11,7 +11,7 @@ pkg_out <- lapply(pkgs, require, character.only = TRUE)
 
 
 
-# Set the working directory for the "here" package
+# Set the working directory
 project_folder=("C:/Users/guevara/Dropbox/PC/Documents/PUPI/")
 
 #LOAD  DATA
