@@ -1,0 +1,140 @@
+#' Check for packages and if necessary install into library 
+#+ message = FALSE
+pkgs <- c("dplyr", "dismo","lme4","glmmTMB","ggplot2","ggpubr","cowplot","caret","ggeffects","car") 
+
+# Check if packages are already installed
+inst <- pkgs %in% installed.packages()
+# Install missing packages
+if (any(!inst)) install.packages(pkgs[!inst])
+# Load packages
+pkg_out <- lapply(pkgs, require, character.only = TRUE)
+
+
+
+# Set the working directory for the "here" package
+project_folder=("C:/Users/guevara/Dropbox/PC/Documents/PUPI/")
+
+#LOAD  DATA
+ani_data=fread(paste0(project_folder,"data/Anis_SDM3.csv"))
+
+ani_data <- ani_data %>%
+  dplyr::filter(Point != 'Perimetral Pueblo7', Point != 'CL09', Point != 'Champion 1') %>%
+  dplyr::group_by(Point, Year) %>%
+  dplyr::summarise(
+    # Creates 1 if "ANI" is present in that point/year, 0 if not
+    ANI = as.integer(any(species == "ANI", na.rm = TRUE)),
+    ANI_records = sum(species == "ANI"),
+    # Keeps the first value of all other environmental columns
+    across(-c(species), first),
+    .groups = "drop"
+  ) %>%
+  dplyr::mutate(
+    ANI = factor(ANI, levels = c(0, 1), labels = c("Absent", "Present")),
+    Ecosis_nat = as.factor(Ecosis_nat),
+    Type = as.factor(Type),
+    Subtype = as.factor(Subtype)
+  )
+
+
+ani_data <- as.data.frame(ani_data)
+
+# Data exploration
+str(ani_data)
+# Format variables
+ani_data$Year = factor(ani_data$Year, levels=c("2016","2023","2024","2025","2026"))
+#ani_data$presence = as.factor(ani_data$presence)
+ani_data$Point = as.factor(ani_data$Point)
+ani_data$Type = as.factor(ani_data$Type)
+ani_data$YearNum = as.numeric(ani_data$Year)
+#ani_data$ANI = as.numeric(ani_data$ANI)
+ani_data$ANI_records = as.numeric(ani_data$ANI_records)
+ani_data$Ecosis_nat = as.factor(ani_data$Ecosis_nat)
+
+#Check distribution of response variables
+#hist(ani_data$ANI)
+#hist(ani_data$ANI_records)
+
+
+ggplot(ani_data, aes(x=Year, y=ANI)) + geom_smooth(method="glm") +
+    geom_violin() + 
+    geom_jitter(
+    width = 0.2,    # Horizontal spread inside each category
+    height = 0.12,  # Vertical spread (set to 0 if y is exact/continuous)
+    alpha = 0.45,   # Semi-transparent so dense clusters appear darker
+    size = 2.5,
+    color = "#2b5c8f"
+  )
+
+
+model1=glmmTMB(ANI ~ Year + Elev + Ecosis_nat + Temp_seasonality + Precip_seasonality + (1|Point), family=binomial(link = "logit"), data=ani_data)
+summary(model1)
+performance::r2(model1)
+simulationOutput <- simulateResiduals(fittedModel = model1, plot = T)
+
+summary(model1)
+Anova(model1)
+
+p1=plot(ggpredict(model1, terms = c("Year")), show_data=FALSE, ci_style="errorbar",
+        dot_size=3, dot_alpha = 0.1, jitter = 0.1) + 
+  geom_line(aes(group = 1), linewidth = 0.7) +
+  theme_bw() 
+
+p1
+
+p2=plot(ggpredict(model1, terms = c("Elev [all]")), show_data=FALSE, ci_style="ribbon",
+        dot_size=3, dot_alpha = 1, jitter = 0.1) + theme_bw() 
+p2
+
+ 
+p3=plot(ggpredict(model1, terms = c("Temp_seasonality [all]")), show_data=FALSE, ci_style="ribbon",
+        dot_size=3, dot_alpha = 1, jitter = 0.1) + theme_bw() 
+p3
+
+
+p4=plot(ggpredict(model1, terms = c("Precip_seasonality [all]")), show_data=FALSE, ci_style="ribbon",
+        dot_size=3, dot_alpha = 1, jitter = 0.1) + theme_bw() 
+p4
+
+p5=plot(ggpredict(model1, terms = c("Ecosis_nat")), show_data=FALSE, ci_style="errorbar",
+        dot_size=3, dot_alpha = 1, jitter = 0.1) + theme_bw() 
+p5
+
+p1+p2+p3+p4+p5
+
+### Evaluate variable contribution to R2
+
+R2_full <- r2_nakagawa(model1)$R2_marginal
+
+# Fit reduced models
+m2 <- update(model1, . ~ . - Elev)
+m3 <- update(model1, . ~ . - Year)
+m3 <- update(model1, . ~ . - Ecosis_nat)
+m4 <- update(model1, . ~ . - Temp_seasonality)
+m5 <- update(model1, . ~ . - Precip_seasonality)
+
+
+
+# Calculate the reduction in marginal R2
+R2_variables <- data.frame(
+  Variable = c("Elev", "Year", "Ecosis_nat", "Temp_seasonality", "Precip_seasonality"),
+  R2 = c(
+    R2_full - r2_nakagawa(m2)$R2_marginal,
+    R2_full - r2_nakagawa(m3)$R2_marginal,
+    R2_full - r2_nakagawa(m4)$R2_marginal,
+    R2_full - r2_nakagawa(m5)$R2_marginal,
+    R2_full - r2_nakagawa(m6)$R2_marginal
+  )
+)
+
+## variables contribution to explained variance
+
+ggplot(R2_variables, aes(x = reorder(Variable, R2), y = R2)) +
+  geom_col(fill = "steelblue", width = 0.6) +
+  geom_text(aes(label = round(R2, 3)), hjust = -0.2) +
+  coord_flip() +
+  labs(x = NULL,
+       y = expression(Delta * " marginal " * R^2)) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.05, 0.2))
+  ) +
+  theme_classic()
